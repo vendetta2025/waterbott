@@ -7,8 +7,8 @@ import { CampusMapView } from './views/CampusMapView';
 import { AdminMapEditorView } from './views/AdminMapEditorView';
 import { ReportProblemView } from './views/ReportProblemView';
 import { AskAiView } from './views/AskAiView';
-import { ActiveTab, Building, MapReference } from './types';
-import { checkBackendHealth, fetchBuildings, fetchMapReferences } from './services/api';
+import { ActiveTab, Building, MapReference, WaterPoint } from './types';
+import { checkBackendHealth, fetchBuildings, fetchMapReferences, fetchWaterPoints } from './services/api';
 
 // Initial fallback building records if network request is pending
 const INITIAL_BUILDINGS: Building[] = [
@@ -89,6 +89,7 @@ const INITIAL_BUILDINGS: Building[] = [
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [buildings, setBuildings] = useState<Building[]>(INITIAL_BUILDINGS);
+  const [waterPoints, setWaterPoints] = useState<WaterPoint[]>([]);
   const [mapReferences, setMapReferences] = useState<MapReference[]>([]);
   const [unconfiguredLegend, setUnconfiguredLegend] = useState<
     Array<{ mapNumber: number; legendLabel: string; category: string }>
@@ -107,6 +108,16 @@ export default function App() {
       }
     } catch (err) {
       console.warn('Could not fetch buildings from backend, using current state:', err);
+    }
+  };
+
+  // Load water points from Express backend
+  const loadWaterPoints = async () => {
+    try {
+      const points = await fetchWaterPoints();
+      setWaterPoints(points);
+    } catch (err) {
+      console.warn('Could not fetch water points from backend:', err);
     }
   };
 
@@ -153,6 +164,7 @@ export default function App() {
 
     // Initial data load
     loadBuildings();
+    loadWaterPoints();
     loadMapReferences();
 
     // Listen for browser popstate
@@ -161,6 +173,8 @@ export default function App() {
         setActiveTab('admin_map');
       } else if (window.location.pathname === '/map') {
         setActiveTab('map');
+      } else {
+        setActiveTab('home');
       }
     };
     window.addEventListener('popstate', handlePopState);
@@ -238,6 +252,7 @@ export default function App() {
         {activeTab === 'map' && (
           <CampusMapView
             buildings={buildings}
+            waterPoints={waterPoints}
             mapReferences={mapReferences}
             unconfiguredLegend={unconfiguredLegend}
             onNavigateFind={handleNavigateFindWithContext}

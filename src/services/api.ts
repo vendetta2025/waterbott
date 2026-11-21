@@ -184,6 +184,58 @@ export async function fetchRecommendations(
   return response.json();
 }
 
+export interface AssistantChatPayload {
+  message: string;
+  history?: Array<{ role: 'student' | 'assistant'; text: string }>;
+  context?: {
+    buildingId?: string;
+    buildingName?: string;
+    buildingCode?: string;
+    floor?: number | 'all';
+    geoCoordinates?: import('../types').GeoCoordinates;
+    preferences?: {
+      chilledOnly?: boolean;
+      roPurifiedOnly?: boolean;
+      operationalOnly?: boolean;
+    };
+    lastReturnedWaterPointIds?: string[];
+  };
+}
+
+export interface AssistantChatResponse {
+  reply: string;
+  toolUsed: boolean;
+  recommendationResult: import('../types').RecommendationResult | null;
+  appliedQuery?: import('../types').RecommendationQuery;
+  mode: 'gemini' | 'deterministic_fallback';
+}
+
+export async function sendAssistantChatMessage(
+  payload: AssistantChatPayload
+): Promise<AssistantChatResponse> {
+  const url = `${API_BASE_URL}/api/assistant/chat`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    const err = new Error(
+      errorData.error || `Assistant chat failed: HTTP ${response.status}`
+    ) as Error & { fallbackRequired?: boolean; status?: number };
+    err.fallbackRequired = Boolean(errorData.fallbackRequired || response.status === 503 || response.status >= 500);
+    err.status = response.status;
+    throw err;
+  }
+
+  return response.json();
+}
+
 // ==========================================
 // Map References API Client
 // ==========================================

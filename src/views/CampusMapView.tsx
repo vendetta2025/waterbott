@@ -1,16 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Search,
   MapPin,
-  Building2,
   Droplets,
   ArrowRight,
   SlidersHorizontal,
   Info,
   AlertTriangle,
   HelpCircle,
-  Eye,
   Hash,
+  CheckCircle2,
+  Snowflake,
+  Layers,
 } from 'lucide-react';
 import { Building, WaterPoint, MapReference } from '../types';
 import { CampusMapCanvas } from '../components/CampusMapCanvas';
@@ -37,7 +38,16 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   const [selectedMapReference, setSelectedMapReference] = useState<MapReference | null>(null);
   const [selectedFloor, setSelectedFloor] = useState<number>(0);
   const [showHotspots, setShowHotspots] = useState(true);
-  const [showBuildingPins, setShowBuildingPins] = useState(true);
+  const [showBuildingPins] = useState(true);
+  const drawerRef = useRef<HTMLDivElement>(null);
+
+  const scrollDrawerOnMobile = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      window.setTimeout(() => {
+        drawerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
+    }
+  };
 
   // Filter buildings by name, code, or zone
   const filteredBuildings = buildings.filter(
@@ -48,10 +58,54 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   );
 
   const pinnedCount = buildings.filter((b) => Boolean(b.coordinates)).length;
-  const unpinnedCount = buildings.length - pinnedCount;
 
   const identifiedHotspotsCount = mapReferences.filter((r) => r.identificationStatus === 'IDENTIFIED').length;
   const unidentifiedHotspotsCount = mapReferences.filter((r) => r.identificationStatus === 'UNIDENTIFIED').length;
+
+  // Live water point stats for the currently selected building
+  const selectedBuildingWaterPoints = selectedBuilding
+    ? waterPoints.filter((wp) => wp.buildingId === selectedBuilding.id)
+    : [];
+  const liveWorkingCount =
+    selectedBuildingWaterPoints.length > 0
+      ? selectedBuildingWaterPoints.filter((wp) => wp.operationalStatus === 'operational').length
+      : selectedBuilding?.activeWaterPointsCount ?? 0;
+  const liveTotalCount =
+    selectedBuildingWaterPoints.length > 0
+      ? selectedBuildingWaterPoints.length
+      : selectedBuilding?.totalWaterPointsCount ?? 0;
+  const liveChilledCount = selectedBuildingWaterPoints.filter(
+    (wp) => wp.dispenserType === 'chilled_and_normal' || wp.dispenserType === 'hot_and_cold'
+  ).length;
+  const selectedFloorWaterPoints = selectedBuildingWaterPoints.filter(
+    (wp) => wp.floorNumber === selectedFloor
+  );
+
+  const formatDispenserType = (type: WaterPoint['dispenserType']) => {
+    switch (type) {
+      case 'chilled_and_normal':
+        return 'Chilled & Normal';
+      case 'ro_purified':
+        return 'RO Purified';
+      case 'hot_and_cold':
+        return 'Hot & Cold';
+      default:
+        return 'Normal Only';
+    }
+  };
+
+  const formatOperationalStatus = (status: WaterPoint['operationalStatus']) => {
+    switch (status) {
+      case 'operational':
+        return { label: 'Working', classes: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+      case 'low_pressure':
+        return { label: 'Low Pressure', classes: 'bg-amber-50 text-amber-800 border-amber-200' };
+      case 'maintenance':
+        return { label: 'Maintenance', classes: 'bg-orange-50 text-orange-800 border-orange-200' };
+      default:
+        return { label: 'Offline', classes: 'bg-rose-50 text-rose-800 border-rose-200' };
+    }
+  };
 
   const handleSelectBuilding = (building: Building) => {
     setSelectedBuilding(building);
@@ -59,6 +113,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
     // Also find linked map reference if any
     const linkedRef = mapReferences.find((r) => r.linkedBuildingId === building.id);
     setSelectedMapReference(linkedRef || null);
+    scrollDrawerOnMobile();
   };
 
   const handleSelectMapReference = (ref: MapReference) => {
@@ -68,11 +123,13 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
       if (b) {
         setSelectedBuilding(b);
         setSelectedFloor(0);
+        scrollDrawerOnMobile();
         return;
       }
     }
     // Unidentified: clear selected building so unknown panel displays
     setSelectedBuilding(null);
+    scrollDrawerOnMobile();
   };
 
   return (
@@ -173,7 +230,10 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
         </div>
 
         {/* Sidebar: Selected Building Panel or Search Results (4 cols) */}
-        <div className="lg:col-span-4 flex flex-col h-[520px] sm:h-[600px] space-y-4">
+        <div
+          ref={drawerRef}
+          className="lg:col-span-4 flex flex-col lg:h-[600px] space-y-4 scroll-mt-4"
+        >
           {/* Selected Building Details Drawer */}
           {selectedBuilding ? (
             <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs flex-1 flex flex-col justify-between overflow-y-auto">
@@ -197,6 +257,39 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
                   >
                     Close
                   </button>
+                </div>
+
+                {/* Live 3-Column Building Stats Strip */}
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded-lg border border-teal-100 bg-teal-50/70 p-2.5 text-center">
+                    <div className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-teal-800">
+                      <Droplets className="w-3 h-3 text-teal-700" />
+                      <span>Working</span>
+                    </div>
+                    <div className="mt-1 text-base font-bold font-mono text-teal-950">
+                      {liveWorkingCount}/{liveTotalCount}
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-center">
+                    <div className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                      <Layers className="w-3 h-3 text-slate-500" />
+                      <span>Floors</span>
+                    </div>
+                    <div className="mt-1 text-base font-bold font-mono text-slate-900">
+                      {selectedBuilding.floorsCount}
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-cyan-100 bg-cyan-50/70 p-2.5 text-center">
+                    <div className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-cyan-900">
+                      <Snowflake className="w-3 h-3 text-cyan-700" />
+                      <span>Chilled</span>
+                    </div>
+                    <div className="mt-1 text-base font-bold font-mono text-cyan-950">
+                      {liveChilledCount}
+                    </div>
+                  </div>
                 </div>
 
                 {/* Building Location Coordinates */}
@@ -226,33 +319,105 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
                   </div>
 
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
-                    {Array.from({ length: selectedBuilding.floorsCount }).map((_, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => setSelectedFloor(idx)}
-                        className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors cursor-pointer border ${
-                          selectedFloor === idx
-                            ? 'bg-teal-800 text-white border-teal-800'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {idx === 0 ? 'Ground' : `Floor ${idx}`}
-                      </button>
-                    ))}
+                    {Array.from({ length: selectedBuilding.floorsCount }).map((_, idx) => {
+                      const floorHasPoints = selectedBuildingWaterPoints.some(
+                        (wp) => wp.floorNumber === idx
+                      );
+                      return (
+                        <button
+                          key={idx}
+                          onClick={() => setSelectedFloor(idx)}
+                          className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors cursor-pointer border relative ${
+                            selectedFloor === idx
+                              ? 'bg-teal-800 text-white border-teal-800'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          <span>{idx === 0 ? 'Ground' : `Floor ${idx}`}</span>
+                          {floorHasPoints && selectedFloor !== idx && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full bg-teal-600 absolute top-1 right-1"
+                              title="Verified dispenser logged"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Water points preview for this floor */}
-                <div className="p-3 rounded-lg bg-teal-50/70 border border-teal-200 text-xs space-y-2">
+                {/* Live Water Points for Selected Floor */}
+                <div className="p-3 rounded-lg bg-teal-50/60 border border-teal-200/80 text-xs space-y-2.5">
                   <div className="flex items-center justify-between text-teal-950 font-semibold">
                     <span className="flex items-center gap-1.5">
                       <Droplets className="w-3.5 h-3.5 text-teal-700" />
-                      <span>{selectedFloor === 0 ? 'Ground Floor' : `Floor ${selectedFloor}`} Dispensers</span>
+                      <span>
+                        {selectedFloor === 0 ? 'Ground Floor' : `Floor ${selectedFloor}`} Dispensers
+                      </span>
+                    </span>
+                    <span className="text-[11px] font-mono text-teal-800">
+                      {selectedFloorWaterPoints.length} logged
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-600 leading-relaxed">
-                    View purifier types, chilled status, and confirmation timestamps for this level.
-                  </p>
+
+                  {selectedFloorWaterPoints.length > 0 ? (
+                    <div className="space-y-2">
+                      {selectedFloorWaterPoints.map((wp) => {
+                        const statusInfo = formatOperationalStatus(wp.operationalStatus);
+                        const isChilled =
+                          wp.dispenserType === 'chilled_and_normal' ||
+                          wp.dispenserType === 'hot_and_cold';
+                        return (
+                          <div
+                            key={wp.id}
+                            className="p-2.5 rounded-md bg-white border border-slate-200 space-y-1.5 shadow-2xs"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-[11px] font-semibold text-slate-800 leading-snug">
+                                {wp.locationDetails}
+                              </p>
+                              <span
+                                className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border shrink-0 ${statusInfo.classes}`}
+                              >
+                                {statusInfo.label}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
+                              <span className="inline-flex items-center gap-1 font-medium text-slate-700">
+                                {isChilled && <Snowflake className="w-3 h-3 text-cyan-600" />}
+                                <span>{formatDispenserType(wp.dispenserType)}</span>
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="inline-flex items-center gap-1">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                <span>
+                                  {wp.confirmationsToday} confirmed
+                                  {wp.lastVerifiedAt ? ` (${wp.lastVerifiedAt})` : ''}
+                                </span>
+                              </span>
+                            </div>
+
+                            {wp.recentIssueReported &&
+                              wp.unresolvedIssues &&
+                              wp.unresolvedIssues.length > 0 && (
+                                <div className="flex items-center gap-1 text-[10px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">
+                                  <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                                  <span>
+                                    Flagged: {wp.unresolvedIssues.map((i) => i.replace(/_/g, ' ')).join(', ')}
+                                  </span>
+                                </div>
+                              )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-600 leading-relaxed">
+                      No individual dispensers are logged for{' '}
+                      {selectedFloor === 0 ? 'Ground Floor' : `Floor ${selectedFloor}`} yet. Try another highlighted floor or open the full dispenser directory below.
+                    </p>
+                  )}
                 </div>
               </div>
 

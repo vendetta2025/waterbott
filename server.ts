@@ -2,6 +2,7 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+import { GoogleGenAI, FunctionDeclaration, Type, Content } from '@google/genai';
 
 dotenv.config();
 
@@ -570,6 +571,290 @@ app.post('/api/recommendations', (req, res) => {
     res.status(500).json({
       error: 'Failed to compute water recommendations',
       details: err?.message || 'Internal engine failure',
+    });
+  }
+});
+
+// ==========================================
+// Server-Side Gemini Assistant Endpoint (Function Calling)
+// ==========================================
+
+const findWaterDispensersDeclaration: FunctionDeclaration = {
+  name: 'find_water_dispensers',
+  description:
+    'Searches and deterministically ranks verified LPU campus drinking water dispensers by building, floor, dispenser type (chilled/RO), operational status, or shared GPS coordinates. Call this ONLY when the student is asking to find, check, filter, or verify campus drinking water points or dispensers. Do NOT call this tool for casual greetings (e.g. "hi", "hi lol"), thanks, small talk, or general non-search chat.',
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      buildingId: {
+        type: Type.STRING,
+        description: 'Building ID if known (e.g. b-34, b-28, b-38, b-14, b-lib, b-umall).',
+      },
+      buildingCode: {
+        type: Type.STRING,
+        description: 'Building code if mentioned (e.g. B34, B28, B38, B14, LIB, UMALL).',
+      },
+      buildingName: {
+        type: Type.STRING,
+        description: 'Building name if mentioned (e.g. Block 34, Central Library, Uni-Mall).',
+      },
+      floor: {
+        type: Type.INTEGER,
+        description: 'Specific floor requested (0 for Ground Floor, 1 for 1st floor, 2 for 2nd floor, etc.). Omit if any floor is fine.',
+      },
+      studentFloor: {
+        type: Type.INTEGER,
+        description: 'Floor number the student is currently on (0 for Ground Floor), if mentioned.',
+      },
+      requiresChilled: {
+        type: Type.BOOLEAN,
+        description: 'Set true if the student asks for cold, cool, or chilled water.',
+      },
+      requiresRoPurified: {
+        type: Type.BOOLEAN,
+        description: 'Set true if the student asks for RO purified or filtered water.',
+      },
+      operationalOnly: {
+        type: Type.BOOLEAN,
+        description: 'Defaults to true to prefer working dispensers. Set false if asking about broken, low-pressure, or all dispensers.',
+      },
+      refinePreviousResults: {
+        type: Type.BOOLEAN,
+        description: 'Set true when the student is narrowing previously returned water points (e.g. "which of those are chilled?").',
+      },
+    },
+  },
+};
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    return null;
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+app.post('/api/assistant/chat', async (req, res) => {
+  const { message, history = [], context = {} } = req.body || {};
+
+  if (typeof message !== 'string' || !message.trim()) {
+    return res.status(400).json({ error: 'A non-empty message string is required.' });
+  }
+
+  const ai = getGeminiClient();
+  if (!ai) {
+    return res.status(503).json({
+      fallbackRequired: true,
+      error: 'Gemini API key is not configured on the server.',
+    });
+  }
+
+  try {
+    const trimmedMessage = message.trim();
+    const buildingDirectorySummary = buildings
+      .map(
+        (b) =>
+          `${b.name} (code: ${b.code}, id: ${b.id}, zone: ${b.campusZone}, floors: ${b.floorsCount})`
+      )
+      .join('; ');
+
+    const contextLines: string[] = [];
+    if (context?.buildingName || context?.buildingId) {
+      contextLines.push(
+        `Current student building context: ${context.buildingName || context.buildingId} (id: ${context.buildingId || 'unknown'})`
+      );
+    }
+    if (context?.floor !== undefined && context?.floor !== 'all') {
+      contextLines.push(`Current floor context: ${context.floor === 0 ? 'Ground Floor (0)' : `Floor ${context.floor}`}`);
+    }
+    if (
+      context?.geoCoordinates &&
+      typeof context.geoCoordinates.latitude === 'number' &&
+      typeof context.geoCoordinates.longitude === 'number'
+    ) {
+      contextLines.push(
+        `Student explicitly shared GPS coordinates: (${context.geoCoordinates.latitude.toFixed(5)}, ${context.geoCoordinates.longitude.toFixed(5)})`
+      );
+    }
+    if (Array.isArray(context?.lastReturnedWaterPointIds) && context.lastReturnedWaterPointIds.length > 0) {
+      contextLines.push(
+        `Previously shown water point IDs: ${context.lastReturnedWaterPointIds.join(', ')}`
+      );
+    }
+
+    const systemInstruction = [
+      'You are the friendly, concise Empty Bottle campus water assistant for Lovely Professional University (LPU), Punjab, India.',
+      'Your job is to help students locate verified drinking water dispensers across campus buildings and floors.',
+      '',
+      'CONVERSATION RULES:',
+      '1. For casual messages, greetings, jokes, thanks, or general questions (e.g. "hi", "hi lol", "thanks", "how are you", "what can you do?"), reply naturally and warmly in 1-2 short sentences WITHOUT calling find_water_dispensers. Never show a missing-location error for casual chat.',
+      '2. When the student asks to find water, check a dispenser, ask if a tap is working, or filter by floor/chilled/RO, call the find_water_dispensers tool with the relevant parameters.',
+      '3. STRICT GROUNDING & ZERO FABRICATION: When answering after calling find_water_dispensers, rely ONLY on the deterministic tool output. Never invent buildings, floors, dispensers, walking times, or distances. Only mention a distance in meters if distanceMeters is explicitly returned by the tool.',
+      '4. Always mention caveats/reported issues (e.g., low pressure, cooling not working) transparently if present in the tool output.',
+      '5. If the tool returns status "needs_location", kindly ask which LPU building they are near (for example Block 34, Block 28, or Central Library) or let them know they can tap Share Location.',
+      '6. Keep replies clear, friendly, and concise (2-4 sentences max, since dispenser cards are rendered directly beneath your message).',
+      '',
+      `Known configured LPU buildings: ${buildingDirectorySummary}`,
+      contextLines.length > 0 ? `\nActive conversation context:\n${contextLines.join('\n')}` : '',
+    ].join('\n');
+
+    const recentHistory: Content[] = Array.isArray(history)
+      ? history
+          .slice(-10)
+          .filter(
+            (item: any) =>
+              item &&
+              typeof item.text === 'string' &&
+              item.text.trim().length > 0 &&
+              (item.role === 'student' || item.role === 'assistant')
+          )
+          .map((item: any) => ({
+            role: item.role === 'student' ? 'user' : 'model',
+            parts: [{ text: item.text.trim() }],
+          }))
+      : [];
+
+    const contents: Content[] = [
+      ...recentHistory,
+      { role: 'user', parts: [{ text: trimmedMessage }] },
+    ];
+
+    const tools = [{ functionDeclarations: [findWaterDispensersDeclaration] }];
+
+    const response1 = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents,
+      config: {
+        systemInstruction,
+        tools,
+      },
+    });
+
+    const functionCalls = response1.functionCalls;
+    const findCall = functionCalls?.find((fc) => fc.name === 'find_water_dispensers');
+
+    // Case 1: Conversational reply (no tool needed)
+    if (!findCall) {
+      const replyText =
+        response1.text?.trim() ||
+        "Hey there! I'm the Empty Bottle campus water assistant. Tell me which LPU building you're in—like Block 34, Block 28, or Central Library—and I'll find the closest working water dispenser for you.";
+      return res.status(200).json({
+        reply: replyText,
+        toolUsed: false,
+        recommendationResult: null,
+        mode: 'gemini',
+      });
+    }
+
+    // Case 2: Execute deterministic recommendation engine for find_water_dispensers
+    const args = (findCall.args || {}) as Record<string, any>;
+    const query: RecommendationQuery = {
+      operationalOnly:
+        typeof args.operationalOnly === 'boolean'
+          ? args.operationalOnly
+          : context?.preferences?.operationalOnly ?? true,
+    };
+
+    if (typeof args.buildingId === 'string' && args.buildingId.trim()) {
+      query.buildingId = args.buildingId.trim();
+    }
+    if (typeof args.buildingCode === 'string' && args.buildingCode.trim()) {
+      query.buildingCode = args.buildingCode.trim();
+    }
+    if (typeof args.buildingName === 'string' && args.buildingName.trim()) {
+      query.buildingName = args.buildingName.trim();
+    }
+
+    // Inherit active location context if the tool call didn't specify a new building
+    const hasExplicitBuilding = Boolean(query.buildingId || query.buildingCode || query.buildingName);
+    if (!hasExplicitBuilding) {
+      if (context?.buildingId) {
+        query.buildingId = String(context.buildingId);
+      } else if (
+        context?.geoCoordinates &&
+        typeof context.geoCoordinates.latitude === 'number' &&
+        typeof context.geoCoordinates.longitude === 'number'
+      ) {
+        query.geoCoordinates = {
+          latitude: context.geoCoordinates.latitude,
+          longitude: context.geoCoordinates.longitude,
+        };
+      }
+    }
+
+    if (typeof args.floor === 'number' && !Number.isNaN(args.floor)) {
+      query.floor = args.floor;
+      query.studentFloor = args.floor;
+    }
+    if (typeof args.studentFloor === 'number' && !Number.isNaN(args.studentFloor)) {
+      query.studentFloor = args.studentFloor;
+    }
+    if (typeof args.requiresChilled === 'boolean') {
+      query.requiresChilled = args.requiresChilled;
+    }
+    if (typeof args.requiresRoPurified === 'boolean') {
+      query.requiresRoPurified = args.requiresRoPurified;
+    }
+    if (
+      args.refinePreviousResults === true &&
+      Array.isArray(context?.lastReturnedWaterPointIds) &&
+      context.lastReturnedWaterPointIds.length > 0
+    ) {
+      query.candidateWaterPointIds = context.lastReturnedWaterPointIds.map(String);
+    }
+
+    const recommendationResult = evaluateRecommendations(query, buildings, waterPoints);
+
+    const previousContent: Content = response1.candidates?.[0]?.content || {
+      role: 'model',
+      parts: [{ functionCall: findCall }],
+    };
+
+    const response2 = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: [
+        ...contents,
+        previousContent,
+        {
+          role: 'user',
+          parts: [
+            {
+              functionResponse: {
+                ...(findCall.id ? { id: findCall.id } : {}),
+                name: 'find_water_dispensers',
+                response: recommendationResult as unknown as Record<string, unknown>,
+              },
+            },
+          ],
+        },
+      ],
+      config: {
+        systemInstruction,
+        tools,
+      },
+    });
+
+    const groundedReply = response2.text?.trim() || recommendationResult.message;
+
+    return res.status(200).json({
+      reply: groundedReply,
+      toolUsed: true,
+      recommendationResult,
+      appliedQuery: query,
+      mode: 'gemini',
+    });
+  } catch (err: any) {
+    console.error('[Empty Bottle] Gemini assistant error:', err);
+    return res.status(502).json({
+      fallbackRequired: true,
+      error: err?.message || 'Gemini assistant request failed.',
     });
   }
 });
