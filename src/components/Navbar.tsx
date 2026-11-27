@@ -1,5 +1,4 @@
 import React from 'react';
-import { Droplets } from 'lucide-react';
 import { ActiveTab } from '../types';
 
 interface NavbarProps {
@@ -11,14 +10,16 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onNavigate }) => {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-        {/* Zone 1: Brand Wordmark */}
+        {/* Zone 1: Brand Wordmark with /logo.png */}
         <button
           onClick={() => onNavigate('home')}
           className="flex items-center gap-2.5 text-left text-slate-900 font-bold text-lg tracking-tight hover:opacity-85 transition-opacity shrink-0 cursor-pointer"
         >
-          <div className="w-8 h-8 rounded-lg bg-teal-800 text-teal-50 flex items-center justify-center shadow-xs">
-            <Droplets className="w-4 h-4 text-cyan-200" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="Empty Bottle Logo"
+            className="w-9 h-9 rounded-lg object-cover shadow-xs"
+          />
           <span className="whitespace-nowrap">Empty Bottle</span>
         </button>
 
@@ -47,7 +48,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onNavigate }) => {
           <button
             onClick={() => onNavigate('map')}
             className={`whitespace-nowrap transition-colors py-1 cursor-pointer border-b-2 ${
-              activeTab === 'map'
+              activeTab === 'map' || activeTab === 'admin_map'
                 ? 'text-teal-900 border-teal-800 font-semibold'
                 : 'border-transparent hover:text-slate-900'
             }`}

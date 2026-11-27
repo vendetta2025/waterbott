@@ -35,7 +35,6 @@ const SAMPLE_QUESTIONS = [
   'Recommend working chilled dispensers near Block 38',
 ];
 
-// Lightweight casual-chat detector used ONLY in local deterministic fallback mode
 function getCasualFallbackReply(text: string): string | null {
   const normalized = text.toLowerCase().trim().replace(/[!?.]+$/g, '');
   if (
@@ -67,7 +66,6 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const threadEndRef = useRef<HTMLDivElement>(null);
 
-  // Multi-Turn Typed Conversation State
   const [conversationState, setConversationState] = useState<DiscoveryConversationState>({
     preferences: {
       chilledOnly: false,
@@ -84,7 +82,6 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
     }
   }, [conversationState.conversationHistory.length, loading]);
 
-  // Local deterministic parser used as automatic fallback when Gemini is unavailable
   const parseQueryFromText = (
     text: string,
     existingContext?: DiscoveryConversationState
@@ -94,7 +91,6 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
       operationalOnly: existingContext?.preferences.operationalOnly ?? true,
     };
 
-    // 1. Check for building match
     for (const b of buildings) {
       if (
         lower.includes(b.name.toLowerCase()) ||
@@ -107,13 +103,11 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
       }
     }
 
-    // Fall back to previous building if this is a follow-up
     if (!query.buildingId && existingContext?.currentLocation?.buildingId) {
       query.buildingId = existingContext.currentLocation.buildingId;
       query.buildingName = existingContext.currentLocation.buildingName;
     }
 
-    // 2. Check for floor level
     const floorMatch =
       lower.match(/(?:floor|level|flr)\s*(\d+)/i) ||
       lower.match(/(\d+)(?:st|nd|rd|th)\s*floor/i);
@@ -131,19 +125,16 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
       query.studentFloor = existingContext.selectedFloor;
     }
 
-    // 3. Check for chilled/cold preferences
     if (lower.includes('cold') || lower.includes('chilled') || lower.includes('chiller')) {
       query.requiresChilled = true;
     } else if (existingContext?.preferences.chilledOnly) {
       query.requiresChilled = true;
     }
 
-    // 4. Check for RO preference
     if (lower.includes('ro') || lower.includes('purified') || lower.includes('filter')) {
       query.requiresRoPurified = true;
     }
 
-    // 5. If this is a refinement question and we have previous candidate IDs, pass them
     if (
       (lower.includes('which one') || lower.includes('which of') || lower.includes('from these')) &&
       existingContext &&
@@ -155,7 +146,6 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
     return query;
   };
 
-  // Apply assistant reply + optional recommendation result into conversation state
   const commitAssistantReply = (
     replyText: string,
     result: RecommendationResult | null,
@@ -202,7 +192,6 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
     });
   };
 
-  // Direct deterministic recommendation call (used for explicit GPS / quick-select / fallback)
   const executeDeterministicQuery = async (
     query: RecommendationQuery,
     userText: string,
@@ -236,8 +225,6 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
     }
   };
 
-  // Primary conversational chat submission: calls POST /api/assistant/chat (Gemini function calling)
-  // and falls back automatically to the local deterministic parser if Gemini is unavailable.
   const sendConversationalMessage = async (userText: string) => {
     const trimmed = userText.trim();
     if (!trimmed || loading) return;
@@ -280,7 +267,6 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
       );
       setLoading(false);
     } catch (err: any) {
-      // Automatic fallback when GEMINI_API_KEY is missing or Gemini API is temporarily unavailable
       console.warn('Assistant chat falling back to local deterministic parser:', err?.message);
 
       const casualReply = getCasualFallbackReply(trimmed);
@@ -309,7 +295,6 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
     sendConversationalMessage(sample);
   };
 
-  // Explicit user permission geolocation request
   const handleRequestGeolocation = () => {
     if (!navigator.geolocation) {
       setErrorMessage('Geolocation is not supported by your browser.');
@@ -339,7 +324,6 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
     );
   };
 
-  // Follow-up refinement action
   const handleRefineChilled = () => {
     if (loading) return;
     const query: RecommendationQuery = {
@@ -416,7 +400,6 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
 
         {/* Chat Thread Body */}
         <div className="p-5 sm:p-6 space-y-5 min-h-[340px] max-h-[62vh] overflow-y-auto bg-slate-50/40">
-          {/* Welcome + Sample Prompts when thread is empty */}
           {history.length === 0 ? (
             <div className="space-y-5">
               <div className="flex items-start gap-3">
@@ -484,12 +467,10 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
                     </div>
 
                     <div className="flex-1 min-w-0 space-y-2.5 max-w-[92%] sm:max-w-[88%]">
-                      {/* Conversational Assistant Bubble */}
                       <div className="bg-white border border-slate-200 rounded-2xl rounded-tl-sm px-4 py-3 text-xs text-slate-800 leading-relaxed shadow-2xs whitespace-pre-line">
                         {msg.text}
                       </div>
 
-                      {/* Optional Location Quick-Select when tool requested location */}
                       {snapshot && snapshot.status === 'needs_location' && (
                         <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-xs space-y-2">
                           <div className="flex items-center gap-1.5 font-semibold text-amber-950">
@@ -525,7 +506,6 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
                         </div>
                       )}
 
-                      {/* Ranked Dispenser Cards when tool returned matches */}
                       {snapshot && snapshot.recommendations.length > 0 && (
                         <div className="space-y-2.5">
                           {isLastMessage && (
@@ -622,7 +602,6 @@ export const AskAiView: React.FC<AskAiViewProps> = ({
                 );
               })}
 
-              {/* Typing indicator */}
               {loading && (
                 <div className="flex items-start gap-2.5">
                   <div className="w-7 h-7 rounded-full bg-teal-900 text-white flex items-center justify-center shrink-0 mt-0.5">

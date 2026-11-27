@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar';
 import { BottomNav } from './components/BottomNav';
+import { AdminPasswordModal } from './components/AdminPasswordModal';
 import { HomeView } from './views/HomeView';
 import { FindWaterView } from './views/FindWaterView';
 import { CampusMapView } from './views/CampusMapView';
@@ -98,6 +99,9 @@ export default function App() {
   const [selectedFloor, setSelectedFloor] = useState<number | 'all'>('all');
   const [selectedRefId, setSelectedRefId] = useState<string | null>(null);
   const [serverStatus, setServerStatus] = useState<{ ok: boolean; version?: string } | null>(null);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(false);
+  const [showGlobalAdminModal, setShowGlobalAdminModal] = useState<boolean>(false);
+  const [pendingAdminRefId, setPendingAdminRefId] = useState<string | undefined>(undefined);
 
   // Load buildings from Express backend
   const loadBuildings = async () => {
@@ -143,7 +147,9 @@ export default function App() {
     const currentPath = window.location.pathname;
     const currentHash = window.location.hash;
     if (currentPath === '/admin/map' || currentHash === '#admin-map' || currentHash === '#/admin/map') {
-      setActiveTab('admin_map');
+      // Keep user on map until admin password is verified
+      setActiveTab('map');
+      setShowGlobalAdminModal(true);
     } else if (currentPath === '/map' || currentHash === '#map') {
       setActiveTab('map');
     }
@@ -170,7 +176,8 @@ export default function App() {
     // Listen for browser popstate
     const handlePopState = () => {
       if (window.location.pathname === '/admin/map') {
-        setActiveTab('admin_map');
+        setShowGlobalAdminModal(true);
+        setActiveTab('map');
       } else if (window.location.pathname === '/map') {
         setActiveTab('map');
       } else {
@@ -185,16 +192,33 @@ export default function App() {
     };
   }, []);
 
+  const enterAdminMap = (refId?: string) => {
+    if (refId) {
+      setSelectedRefId(refId);
+    }
+    setActiveTab('admin_map');
+    window.history.pushState({}, '', '/admin/map');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleNavigate = (tab: ActiveTab, preselectedBuilding?: string) => {
+    if (tab === 'admin_map') {
+      if (isAdminAuthenticated) {
+        enterAdminMap();
+      } else {
+        setPendingAdminRefId(undefined);
+        setShowGlobalAdminModal(true);
+      }
+      return;
+    }
+
     if (preselectedBuilding) {
       setSelectedBuildingId(preselectedBuilding);
     }
     setActiveTab(tab);
 
     // Update browser URL history without page reload
-    if (tab === 'admin_map') {
-      window.history.pushState({}, '', '/admin/map');
-    } else if (tab === 'map') {
+    if (tab === 'map') {
       window.history.pushState({}, '', '/map');
     } else if (window.location.pathname === '/admin/map' || window.location.pathname === '/map') {
       window.history.pushState({}, '', '/');
@@ -217,16 +241,19 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleNavigateAdminMap = (refId?: string) => {
-    if (refId) {
-      setSelectedRefId(refId);
+  const handleNavigateAdminMap = (refId?: string, verified = false) => {
+    if (verified || isAdminAuthenticated) {
+      setIsAdminAuthenticated(true);
+      enterAdminMap(refId);
+    } else {
+      setPendingAdminRefId(refId);
+      setShowGlobalAdminModal(true);
     }
-    handleNavigate('admin_map');
   };
 
   return (
     <div className="min-h-screen bg-slate-50/70 text-slate-900 flex flex-col font-sans selection:bg-teal-100 selection:text-teal-900">
-      {/* Top Bar - Hide standard top bar if in full-screen admin editor */}
+      {/* Top Bar */}
       <Navbar activeTab={activeTab} onNavigate={handleNavigate} />
 
       {/* Main Content Viewport */}
@@ -255,12 +282,13 @@ export default function App() {
             waterPoints={waterPoints}
             mapReferences={mapReferences}
             unconfiguredLegend={unconfiguredLegend}
+            isAdminAuthenticated={isAdminAuthenticated}
             onNavigateFind={handleNavigateFindWithContext}
             onNavigateAdminMap={handleNavigateAdminMap}
           />
         )}
 
-        {activeTab === 'admin_map' && (
+        {activeTab === 'admin_map' && isAdminAuthenticated && (
           <AdminMapEditorView
             buildings={buildings}
             mapReferences={mapReferences}
@@ -315,6 +343,24 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {/* Global Admin Password Modal (guards footer link & direct /admin/map routes) */}
+      <AdminPasswordModal
+        isOpen={showGlobalAdminModal}
+        onSuccess={() => {
+          setIsAdminAuthenticated(true);
+          setShowGlobalAdminModal(false);
+          enterAdminMap(pendingAdminRefId);
+          setPendingAdminRefId(undefined);
+        }}
+        onCancel={() => {
+          setShowGlobalAdminModal(false);
+          setPendingAdminRefId(undefined);
+          if (window.location.pathname === '/admin/map') {
+            window.history.replaceState({}, '', '/map');
+          }
+        }}
+      />
     </div>
   );
 }

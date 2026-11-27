@@ -25,6 +25,9 @@ interface CampusMapCanvasProps {
   className?: string;
 }
 
+const getDefaultZoom = (): number =>
+  typeof window !== 'undefined' && window.innerWidth < 640 ? 0.65 : 1.0;
+
 export const CampusMapCanvas: React.FC<CampusMapCanvasProps> = ({
   buildings,
   waterPoints = [],
@@ -47,95 +50,28 @@ export const CampusMapCanvas: React.FC<CampusMapCanvasProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapImageRef = useRef<HTMLDivElement>(null);
 
-  const MAP_BASE_WIDTH = 1000;
-  const MAP_BASE_HEIGHT = MAP_BASE_WIDTH * (949 / 1658);
-  const minZoom = 0.3;
-  const maxZoom = 3.5;
-
-  // Compute an initial zoom that fits the 1000px map cleanly inside the container (e.g. ~0.35-0.45 on narrow mobile)
-  const computeFitZoom = useCallback((width: number, height: number): number => {
-    if (width <= 0 || height <= 0) return 1.0;
-    const fitW = (width - 16) / MAP_BASE_WIDTH;
-    const fitH = (height - 16) / MAP_BASE_HEIGHT;
-    const fit = Math.min(fitW, fitH);
-    return Number(Math.max(minZoom, Math.min(1.0, fit)).toFixed(2));
-  }, [MAP_BASE_HEIGHT]);
-
   // Zoom & Pan State
-  const [zoom, setZoom] = useState<number>(1.0);
+  const [zoom, setZoom] = useState<number>(getDefaultZoom);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState<boolean>(false);
-  const [isPinching, setIsPinching] = useState<boolean>(false);
   const [dragStart, setDragStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-
-  // Live refs for gesture math & centering without re-triggering effects on zoom changes
   const zoomRef = useRef<number>(zoom);
-  const panRef = useRef<{ x: number; y: number }>(pan);
-  const fitZoomRef = useRef<number>(1.0);
-  const lastContainerWidthRef = useRef<number>(0);
-
-  useEffect(() => {
-    zoomRef.current = zoom;
-  }, [zoom]);
-
-  useEffect(() => {
-    panRef.current = pan;
-  }, [pan]);
-
-  // Multi-touch pointer tracking for two-finger pinch-to-zoom
-  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
-  const pinchStateRef = useRef<{
-    initialDistance: number;
-    initialZoom: number;
-    initialPan: { x: number; y: number };
-    initialMidpoint: { x: number; y: number };
-  } | null>(null);
 
   // Admin marker dragging state
   const [draggingMarker, setDraggingMarker] = useState<boolean>(false);
   const [previewCoords, setPreviewCoords] = useState<Coordinates | null>(activePlacementCoords);
 
   useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+
+  useEffect(() => {
     setPreviewCoords(activePlacementCoords);
   }, [activePlacementCoords]);
 
-  // Auto-fit zoom on mount and container resize
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-
-    const applyAutoFit = () => {
-      const width = el.clientWidth;
-      const height = el.clientHeight;
-      if (width <= 0 || height <= 0) return;
-
-      const nextFit = computeFitZoom(width, height);
-      fitZoomRef.current = nextFit;
-
-      // Apply auto-fit on initial mount or when container width changes meaningfully (e.g. viewport resize / orientation change)
-      if (
-        lastContainerWidthRef.current === 0 ||
-        Math.abs(width - lastContainerWidthRef.current) > 24
-      ) {
-        lastContainerWidthRef.current = width;
-        setZoom(nextFit);
-        setPan({ x: 0, y: 0 });
-      }
-    };
-
-    applyAutoFit();
-
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(() => {
-        applyAutoFit();
-      });
-      observer.observe(el);
-      return () => observer.disconnect();
-    }
-
-    window.addEventListener('resize', applyAutoFit);
-    return () => window.removeEventListener('resize', applyAutoFit);
-  }, [computeFitZoom]);
+  // Clamp zoom limits
+  const minZoom = 0.6;
+  const maxZoom = 3.5;
 
   const handleZoomIn = () => {
     setZoom((prev) => Math.min(maxZoom, Number((prev + 0.25).toFixed(2))));
@@ -146,12 +82,7 @@ export const CampusMapCanvas: React.FC<CampusMapCanvasProps> = ({
   };
 
   const handleResetView = () => {
-    const el = containerRef.current;
-    const resetZoom = el
-      ? computeFitZoom(el.clientWidth, el.clientHeight)
-      : fitZoomRef.current;
-    fitZoomRef.current = resetZoom;
-    setZoom(resetZoom);
+    setZoom(getDefaultZoom());
     setPan({ x: 0, y: 0 });
   };
 
@@ -178,18 +109,13 @@ export const CampusMapCanvas: React.FC<CampusMapCanvasProps> = ({
     setZoom((prev) => Math.max(minZoom, Math.min(maxZoom, Number((prev + zoomFactor).toFixed(2)))));
   };
 
-  // Pointer down: supports single-finger pan and two-finger pinch-to-zoom
+  // Pan start
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!interactive) return;
-    // If clicking on a draggable marker or button with no active gesture, do not pan
-    if (
-      activePointersRef.current.size === 0 &&
-      (e.target as HTMLElement).closest('.map-marker-interactive')
-    ) {
-      return;
-    }
+    // If clicking on a draggable marker or button, do not pan
+    if ((e.target as HTMLElement).closest('.map-marker-interactive')) return;
 
-    if (placementMode && onMapClickPlacement && activePointersRef.current.size === 0) {
+    if (placementMode && onMapClickPlacement) {
       const coords = calculateNormalizedCoords(e.clientX, e.clientY);
       if (coords) {
         onMapClickPlacement(coords);
@@ -197,33 +123,12 @@ export const CampusMapCanvas: React.FC<CampusMapCanvasProps> = ({
       }
     }
 
+    setIsPanning(true);
+    setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
-      // Safe ignore if pointer cannot be captured
-    }
-
-    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-    if (activePointersRef.current.size === 1) {
-      setIsPanning(true);
-      setIsPinching(false);
-      pinchStateRef.current = null;
-      setDragStart({ x: e.clientX - panRef.current.x, y: e.clientY - panRef.current.y });
-    } else if (activePointersRef.current.size === 2) {
-      const pointers = Array.from(activePointersRef.current.values());
-      const [p1, p2] = pointers;
-      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
-
-      setIsPanning(false);
-      setIsPinching(true);
-      pinchStateRef.current = {
-        initialDistance: Math.max(dist, 1),
-        initialZoom: zoomRef.current,
-        initialPan: { ...panRef.current },
-        initialMidpoint: mid,
-      };
+      // Safe ignore
     }
   };
 
@@ -236,41 +141,7 @@ export const CampusMapCanvas: React.FC<CampusMapCanvasProps> = ({
       return;
     }
 
-    if (activePointersRef.current.has(e.pointerId)) {
-      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    }
-
-    // Two-finger pinch-to-zoom with midpoint anchoring
-    if (activePointersRef.current.size === 2 && pinchStateRef.current && containerRef.current) {
-      const [p1, p2] = Array.from(activePointersRef.current.values());
-      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
-
-      const { initialDistance, initialZoom, initialPan, initialMidpoint } = pinchStateRef.current;
-      const scaleRatio = dist / initialDistance;
-      const nextZoom = Number(
-        Math.max(minZoom, Math.min(maxZoom, initialZoom * scaleRatio)).toFixed(3)
-      );
-
-      const rect = containerRef.current.getBoundingClientRect();
-      const centerX = rect.left + rect.width / 2;
-      const centerY = rect.top + rect.height / 2;
-
-      const startOffsetX = initialMidpoint.x - centerX;
-      const startOffsetY = initialMidpoint.y - centerY;
-      const curOffsetX = mid.x - centerX;
-      const curOffsetY = mid.y - centerY;
-      const zoomRatio = nextZoom / initialZoom;
-
-      const nextPanX = curOffsetX - (startOffsetX - initialPan.x) * zoomRatio;
-      const nextPanY = curOffsetY - (startOffsetY - initialPan.y) * zoomRatio;
-
-      setZoom(nextZoom);
-      setPan({ x: Math.round(nextPanX), y: Math.round(nextPanY) });
-      return;
-    }
-
-    if (!isPanning || activePointersRef.current.size !== 1) return;
+    if (!isPanning) return;
     setPan({
       x: e.clientX - dragStart.x,
       y: e.clientY - dragStart.y,
@@ -284,36 +155,17 @@ export const CampusMapCanvas: React.FC<CampusMapCanvasProps> = ({
         onMarkerDragEnd(previewCoords);
       }
     }
-
-    if (activePointersRef.current.has(e.pointerId)) {
-      activePointersRef.current.delete(e.pointerId);
+    if (isPanning) {
+      setIsPanning(false);
       try {
         (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
       } catch {
         // Safe ignore
       }
     }
-
-    if (activePointersRef.current.size < 2) {
-      pinchStateRef.current = null;
-      setIsPinching(false);
-    }
-
-    if (activePointersRef.current.size === 1) {
-      // Seamlessly continue panning with the remaining finger
-      const [remaining] = Array.from(activePointersRef.current.values());
-      setIsPanning(true);
-      setDragStart({
-        x: remaining.x - panRef.current.x,
-        y: remaining.y - panRef.current.y,
-      });
-    } else if (activePointersRef.current.size === 0) {
-      setIsPanning(false);
-    }
   };
 
-  // Center on a selected building or map reference using the exact 1000px base width
-  // Intentionally excludes `zoom` from deps so manual zooming never snaps pan back
+  // Center on a selected building or map reference when requested
   useEffect(() => {
     let targetCoords: { x: number; y: number } | null = null;
 
@@ -323,31 +175,32 @@ export const CampusMapCanvas: React.FC<CampusMapCanvasProps> = ({
         targetCoords = { x: ref.map_x, y: ref.map_y };
       }
     } else if (selectedBuildingId) {
-      const b = buildings.find((b) => b.id === selectedBuildingId);
+      const b = buildings.find((item) => item.id === selectedBuildingId);
       if (b?.coordinates) {
         targetCoords = b.coordinates;
       }
     }
 
     if (targetCoords) {
+      const baseWidth = 1000;
+      const baseHeight = baseWidth * (949 / 1658);
       const currentZoom = zoomRef.current;
-      const offsetFromCenterX = ((targetCoords.x - 50) / 100) * MAP_BASE_WIDTH;
-      const offsetFromCenterY = ((targetCoords.y - 50) / 100) * MAP_BASE_HEIGHT;
+
+      const offsetX = ((targetCoords.x - 50) / 100) * baseWidth;
+      const offsetY = ((targetCoords.y - 50) / 100) * baseHeight;
 
       setPan({
-        x: Math.round(-offsetFromCenterX * currentZoom),
-        y: Math.round(-offsetFromCenterY * currentZoom),
+        x: Math.round(-offsetX * currentZoom),
+        y: Math.round(-offsetY * currentZoom),
       });
     }
-  }, [selectedBuildingId, selectedMapReferenceId, buildings, mapReferences, MAP_BASE_HEIGHT]);
+  }, [selectedBuildingId, selectedMapReferenceId, buildings, mapReferences]);
 
   // Only render buildings that have verified coordinates
   const pinnedBuildings = buildings.filter(
     (b): b is Building & { coordinates: Coordinates } =>
       Boolean(b.coordinates && typeof b.coordinates.x === 'number' && typeof b.coordinates.y === 'number')
   );
-
-  const isDirectManipulating = isPanning || isPinching || draggingMarker;
 
   return (
     <div
@@ -358,7 +211,7 @@ export const CampusMapCanvas: React.FC<CampusMapCanvasProps> = ({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       style={{ touchAction: 'none' }}
-      className={`relative w-full h-full min-h-[420px] sm:min-h-[500px] overflow-hidden select-none bg-stone-100/90 border border-slate-200 rounded-xl ${
+      className={`relative w-full h-full min-h-[500px] overflow-hidden select-none touch-none bg-stone-100/90 border border-slate-200 rounded-xl ${
         placementMode ? 'cursor-crosshair' : isPanning ? 'cursor-grabbing' : 'cursor-grab'
       } ${className}`}
       aria-label="Campus Interactive Map"
@@ -366,9 +219,7 @@ export const CampusMapCanvas: React.FC<CampusMapCanvasProps> = ({
       {/* Pan & Zoom Transform Layer */}
       <div
         className={`w-full h-full flex items-center justify-center origin-center ${
-          isDirectManipulating
-            ? 'transition-none'
-            : 'transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
+          isPanning ? 'transition-none' : 'transition-transform duration-75 ease-out'
         }`}
         style={{
           transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
@@ -380,7 +231,7 @@ export const CampusMapCanvas: React.FC<CampusMapCanvasProps> = ({
           ref={mapImageRef}
           className="relative shadow-md shrink-0 select-none pointer-events-auto"
           style={{
-            width: `${MAP_BASE_WIDTH}px`,
+            width: '1000px',
             maxWidth: 'none',
             aspectRatio: '1658 / 949',
           }}
@@ -504,7 +355,11 @@ export const CampusMapCanvas: React.FC<CampusMapCanvasProps> = ({
                         : 'bg-white/95 text-slate-800 border border-slate-300 hover:bg-teal-800 hover:text-white'
                     }`}
                   >
-                    <Building2 className={`w-3.5 h-3.5 ${isSelected ? 'text-cyan-200' : 'text-teal-700 group-hover:text-cyan-200'}`} />
+                    <Building2
+                      className={`w-3.5 h-3.5 ${
+                        isSelected ? 'text-cyan-200' : 'text-teal-700 group-hover:text-cyan-200'
+                      }`}
+                    />
                     <span className="whitespace-nowrap font-mono text-[11px]">{building.code}</span>
                   </div>
 
@@ -608,7 +463,7 @@ export const CampusMapCanvas: React.FC<CampusMapCanvasProps> = ({
       <div className="absolute bottom-4 left-4 z-30 bg-white/90 backdrop-blur-md rounded-md border border-slate-200 px-2.5 py-1 text-[11px] text-slate-600 font-mono shadow-xs flex items-center gap-2">
         <span>Zoom: {Math.round(zoom * 100)}%</span>
         <span aria-hidden="true" className="text-slate-300">·</span>
-        <span>Drag to pan · Pinch or scroll to zoom</span>
+        <span>Drag to pan · Scroll to zoom</span>
       </div>
     </div>
   );

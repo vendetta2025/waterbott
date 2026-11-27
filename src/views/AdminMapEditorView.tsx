@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   MapPin,
-  Building2,
   Plus,
   Edit2,
   Trash2,
@@ -51,44 +50,44 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
   onRefreshMapReferences,
   onNavigateStudentMap,
 }) => {
-  // Tabs: 'hotspots' (printed map numbers), 'edit' (buildings), 'add' (new building)
   const [activeTab, setActiveTab] = useState<'hotspots' | 'edit' | 'add'>(
     initialSelectedRefId ? 'hotspots' : 'hotspots'
   );
 
-  const [notification, setNotification] = useState<{ type: 'info' | 'error' | 'success'; message: string } | null>(null);
+  const [notification, setNotification] = useState<{
+    type: 'info' | 'error' | 'success';
+    message: string;
+  } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmDeleteHotspotId, setConfirmDeleteHotspotId] = useState<string | null>(null);
+  const [confirmDeleteBuildingId, setConfirmDeleteBuildingId] = useState<string | null>(null);
 
-  // Common Placement mode state
   const [isPlacing, setIsPlacing] = useState(false);
   const [placementCoords, setPlacementCoords] = useState<Coordinates | null>(null);
-  const [placementTarget, setPlacementTarget] = useState<'building' | 'hotspot_reposition' | 'hotspot_new'>('building');
+  const [placementTarget, setPlacementTarget] = useState<
+    'building' | 'hotspot_reposition' | 'hotspot_new'
+  >('building');
 
-  // ==========================================
-  // Tab 1: Map Hotspots (#) Management State
-  // ==========================================
   const [selectedRefId, setSelectedRefId] = useState<string>(
-    initialSelectedRefId || (mapReferences[0]?.id || '')
+    initialSelectedRefId || mapReferences[0]?.id || ''
   );
   const [hotspotSearch, setHotspotSearch] = useState('');
-  const [hotspotMode, setHotspotMode] = useState<'details' | 'link_existing' | 'create_and_link' | 'add_new'>('details');
+  const [hotspotMode, setHotspotMode] = useState<
+    'details' | 'link_existing' | 'create_and_link' | 'add_new'
+  >('details');
 
-  // Form states for Hotspot operations
   const [linkBuildingId, setLinkBuildingId] = useState<string>(buildings[0]?.id || '');
   const [newLinkedName, setNewLinkedName] = useState('');
   const [newLinkedCode, setNewLinkedCode] = useState('');
   const [newLinkedZone, setNewLinkedZone] = useState('Academic Core');
   const [newLinkedFloors, setNewLinkedFloors] = useState<number>(4);
 
-  // Form states for "Add Missing Map Hotspot"
   const [addNumber, setAddNumber] = useState<string>('');
   const [addLabel, setAddLabel] = useState<string>('');
   const [addNotes, setAddNotes] = useState<string>('');
 
-  // Active selected map reference
   const selectedRef = mapReferences.find((r) => r.id === selectedRefId) || mapReferences[0];
 
-  // Update selectedRefId if initialSelectedRefId changes
   useEffect(() => {
     if (initialSelectedRefId) {
       setSelectedRefId(initialSelectedRefId);
@@ -96,19 +95,14 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
     }
   }, [initialSelectedRefId]);
 
-  // ==========================================
-  // Tab 2 & 3: Building Management State
-  // ==========================================
   const [selectedBuildingId, setSelectedBuildingId] = useState<string>(buildings[0]?.id || '');
 
-  // Form states for "Add Building"
   const [newName, setNewName] = useState('');
   const [newCode, setNewCode] = useState('');
   const [newZone, setNewZone] = useState('Academic Core');
   const [newFloors, setNewFloors] = useState<number>(4);
   const [newAccessInfo, setNewAccessInfo] = useState('');
 
-  // Form states for "Edit Building"
   const selectedBuilding = buildings.find((b) => b.id === selectedBuildingId) || buildings[0];
   const [editName, setEditName] = useState(selectedBuilding?.name || '');
   const [editCode, setEditCode] = useState(selectedBuilding?.code || '');
@@ -116,7 +110,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
   const [editFloors, setEditFloors] = useState<number>(selectedBuilding?.floorsCount || 4);
   const [editAccessInfo, setEditAccessInfo] = useState(selectedBuilding?.accessInfo || '');
 
-  // Synchronize building edit fields
   useEffect(() => {
     if (selectedBuilding) {
       setEditName(selectedBuilding.name);
@@ -130,27 +123,26 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
     }
   }, [selectedBuildingId, selectedBuilding, activeTab, isPlacing]);
 
-  const showNotification = (message: string, type: 'info' | 'error' | 'success' = 'info') => {
+  const showNotification = (
+    message: string,
+    type: 'info' | 'error' | 'success' = 'info'
+  ) => {
     setNotification({ message, type });
     setTimeout(() => {
       setNotification((curr) => (curr?.message === message ? null : curr));
     }, 4500);
   };
 
-  // ==========================================
-  // Hotspot Action Handlers (Step 4A)
-  // ==========================================
-
-  // Start repositioning an existing hotspot
   const handleStartRepositionHotspot = () => {
     if (!selectedRef) return;
     setIsPlacing(true);
     setPlacementTarget('hotspot_reposition');
     setPlacementCoords({ x: selectedRef.map_x, y: selectedRef.map_y });
-    showNotification(`Click on the map or drag beacon to set new position for printed #${selectedRef.mapNumber}.`);
+    showNotification(
+      `Click on the map or drag beacon to set new position for printed #${selectedRef.mapNumber}.`
+    );
   };
 
-  // Save new hotspot coordinates
   const handleSaveHotspotPosition = async () => {
     if (!selectedRef || !placementCoords) return;
     setIsSubmitting(true);
@@ -162,7 +154,10 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
       await onRefreshMapReferences?.();
       await onRefreshBuildings();
       setIsPlacing(false);
-      showNotification(`Saved coordinates for Map Hotspot #${selectedRef.mapNumber} (X: ${placementCoords.x}%, Y: ${placementCoords.y}%).`, 'success');
+      showNotification(
+        `Saved coordinates for Map Hotspot #${selectedRef.mapNumber} (X: ${placementCoords.x}%, Y: ${placementCoords.y}%).`,
+        'success'
+      );
     } catch (err: any) {
       showNotification(err?.message || 'Failed to update hotspot position', 'error');
     } finally {
@@ -170,7 +165,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
     }
   };
 
-  // Associate hotspot with existing building
   const handleAssociateWithBuilding = async () => {
     if (!selectedRef || !linkBuildingId) return;
     setIsSubmitting(true);
@@ -183,7 +177,10 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
       await onRefreshMapReferences?.();
       await onRefreshBuildings();
       setHotspotMode('details');
-      showNotification(`Linked Map Hotspot #${selectedRef.mapNumber} with ${targetBuilding?.name || linkBuildingId}.`, 'success');
+      showNotification(
+        `Linked Map Hotspot #${selectedRef.mapNumber} with ${targetBuilding?.name || linkBuildingId}.`,
+        'success'
+      );
     } catch (err: any) {
       showNotification(err?.message || 'Failed to associate building', 'error');
     } finally {
@@ -191,7 +188,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
     }
   };
 
-  // Create new building and link to hotspot
   const handleCreateAndLinkBuilding = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedRef) return;
@@ -202,7 +198,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
 
     setIsSubmitting(true);
     try {
-      // 1. Create the building at this hotspot's coordinates
       const created = await createBuilding({
         name: newLinkedName.trim(),
         code: newLinkedCode.trim().toUpperCase(),
@@ -211,7 +206,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
         coordinates: { x: selectedRef.map_x, y: selectedRef.map_y },
       });
 
-      // 2. Link hotspot to this new building
       await updateMapReference(selectedRef.id, {
         linkedBuildingId: created.id,
         identificationStatus: 'IDENTIFIED',
@@ -223,7 +217,10 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
       setNewLinkedName('');
       setNewLinkedCode('');
       setHotspotMode('details');
-      showNotification(`Created ${created.name} (${created.code}) and linked to Map Hotspot #${selectedRef.mapNumber}.`, 'success');
+      showNotification(
+        `Created ${created.name} (${created.code}) and linked to Map Hotspot #${selectedRef.mapNumber}.`,
+        'success'
+      );
     } catch (err: any) {
       showNotification(err?.message || 'Failed to create and link building', 'error');
     } finally {
@@ -231,7 +228,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
     }
   };
 
-  // Remove association (Unlink) without deleting the underlying building
   const handleUnlinkHotspot = async () => {
     if (!selectedRef) return;
     if (!selectedRef.linkedBuildingId) {
@@ -247,7 +243,10 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
       });
       await onRefreshMapReferences?.();
       await onRefreshBuildings();
-      showNotification(`Unlinked Map Hotspot #${selectedRef.mapNumber}. The building record remains intact in directory.`, 'success');
+      showNotification(
+        `Unlinked Map Hotspot #${selectedRef.mapNumber}. The building record remains intact in directory.`,
+        'success'
+      );
     } catch (err: any) {
       showNotification(err?.message || 'Failed to unlink hotspot', 'error');
     } finally {
@@ -255,7 +254,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
     }
   };
 
-  // Start adding a missing map hotspot
   const handleStartAddHotspot = (presetNumber?: number, presetLabel?: string) => {
     setHotspotMode('add_new');
     setIsPlacing(true);
@@ -266,7 +264,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
     showNotification('Click anywhere on the map to pinpoint the hotspot position.');
   };
 
-  // Save brand new map hotspot
   const handleSaveNewHotspot = async (e: React.FormEvent) => {
     e.preventDefault();
     const num = parseInt(addNumber, 10);
@@ -304,10 +301,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
     }
   };
 
-  // ==========================================
-  // Building Action Handlers (Tabs 2 & 3)
-  // ==========================================
-
   const handleStartBuildingPlacement = () => {
     setIsPlacing(true);
     setPlacementTarget('building');
@@ -322,7 +315,10 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
       await updateBuildingCoordinates(selectedBuilding.id, placementCoords);
       await onRefreshBuildings();
       setIsPlacing(false);
-      showNotification(`Saved coordinates for ${selectedBuilding.name} (X: ${placementCoords.x}%, Y: ${placementCoords.y}%).`, 'success');
+      showNotification(
+        `Saved coordinates for ${selectedBuilding.name} (X: ${placementCoords.x}%, Y: ${placementCoords.y}%).`,
+        'success'
+      );
     } catch (err: any) {
       showNotification(err?.message || 'Failed to update coordinates', 'error');
     } finally {
@@ -342,7 +338,10 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
       await onRefreshBuildings();
       setPlacementCoords(null);
       setIsPlacing(false);
-      showNotification(`Removed map coordinates for ${selectedBuilding.name}. Building remains in directory.`, 'success');
+      showNotification(
+        `Removed map coordinates for ${selectedBuilding.name}. Building remains in directory.`,
+        'success'
+      );
     } catch (err: any) {
       showNotification(err?.message || 'Failed to remove marker', 'error');
     } finally {
@@ -373,12 +372,16 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
 
   const handleDeleteBuilding = async () => {
     if (!selectedBuilding) return;
-    if (!window.confirm(`Are you sure you want to delete ${selectedBuilding.name}?`)) return;
+    if (confirmDeleteBuildingId !== selectedBuilding.id) {
+      setConfirmDeleteBuildingId(selectedBuilding.id);
+      return;
+    }
     setIsSubmitting(true);
     try {
       await deleteBuilding(selectedBuilding.id);
       await onRefreshBuildings();
       await onRefreshMapReferences?.();
+      setConfirmDeleteBuildingId(null);
       showNotification(`Deleted ${selectedBuilding.name} from directory.`, 'info');
     } catch (err: any) {
       showNotification(err?.message || 'Failed to delete building', 'error');
@@ -419,7 +422,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
     }
   };
 
-  // Filter hotspots for search
   const filteredReferences = mapReferences.filter(
     (r) =>
       String(r.mapNumber).includes(hotspotSearch) ||
@@ -461,7 +463,7 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
         <div className="flex items-start sm:items-center gap-2.5">
           <Database className="w-4 h-4 text-teal-800 shrink-0 mt-0.5 sm:mt-0" />
           <p className="leading-relaxed">
-            <strong className="text-slate-900 font-semibold">Step 4A Active:</strong> Printed map reference hotspots system. Configure and associate numbered map points with campus buildings without inventing details.
+            <strong className="text-slate-900 font-semibold">Printed Map Hotspots:</strong> Configure and associate numbered map points with campus buildings without inventing details.
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -492,19 +494,21 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
             )}
             <span>{notification.message}</span>
           </div>
-          <button onClick={() => setNotification(null)} className="text-xs opacity-70 hover:opacity-100 cursor-pointer">
+          <button
+            onClick={() => setNotification(null)}
+            className="text-xs opacity-70 hover:opacity-100 cursor-pointer"
+          >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* Editor Grid: Map Canvas (8 cols) + Admin Form Control Panel (4 cols) */}
+      {/* Editor Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Map Canvas with Interactive Hotspots & Placement */}
+        {/* Map Canvas */}
         <div className="lg:col-span-8 flex flex-col h-[540px] sm:h-[620px] bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden relative">
-          {/* Active Placement Banner Overlay */}
           {isPlacing && (
-            <div className="absolute top-3 left-3 right-3 z-35 bg-white/95 backdrop-blur-md rounded-lg border border-amber-300 p-2.5 shadow-md flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="absolute top-3 left-3 right-3 z-35 bg-white rounded-lg border border-amber-300 p-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 text-amber-950 font-medium">
                 <Move className="w-4 h-4 text-amber-700 animate-pulse" />
                 <span>
@@ -593,7 +597,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
             className="flex-1 rounded-none border-none"
           />
 
-          {/* Coordinate status readout */}
           <div className="bg-white border-t border-slate-200 px-4 py-2 flex items-center justify-between text-xs text-slate-500">
             <span className="font-mono">
               {placementCoords
@@ -604,9 +607,8 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
           </div>
         </div>
 
-        {/* Admin Sidebar Controls (4 cols) */}
+        {/* Admin Sidebar Controls */}
         <div className="lg:col-span-4 flex flex-col h-[540px] sm:h-[620px] bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs overflow-y-auto space-y-4">
-          {/* Main Mode Tabs */}
           <div className="flex p-1 bg-slate-100 rounded-lg shrink-0 gap-1">
             <button
               onClick={() => {
@@ -651,12 +653,9 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
             </button>
           </div>
 
-          {/* ============================================================== */}
-          {/* TAB 1: MAP HOTSPOTS (#) MANAGEMENT                             */}
-          {/* ============================================================== */}
+          {/* TAB 1: MAP HOTSPOTS */}
           {activeTab === 'hotspots' && (
             <div className="space-y-4">
-              {/* Hotspot selector & search */}
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-semibold text-slate-700">
@@ -688,6 +687,7 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                     setSelectedRefId(e.target.value);
                     setIsPlacing(false);
                     setHotspotMode('details');
+                    setConfirmDeleteHotspotId(null);
                   }}
                   className="w-full p-2 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-1 focus:ring-teal-700 text-slate-800 cursor-pointer font-mono"
                 >
@@ -704,7 +704,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                 </select>
               </div>
 
-              {/* Selected Hotspot Overview Card */}
               {selectedRef && hotspotMode === 'details' && (
                 <div className="space-y-3">
                   <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
@@ -754,7 +753,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                     )}
                   </div>
 
-                  {/* Association Status Card */}
                   {selectedRef.identificationStatus === 'IDENTIFIED' ? (
                     <div className="p-3 rounded-lg bg-teal-50 border border-teal-200 text-xs space-y-2">
                       <div className="flex items-center justify-between text-teal-950 font-semibold">
@@ -796,7 +794,7 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                           title="Unlinks this printed number. Does not delete the building."
                         >
                           <Unlink className="w-3.5 h-3.5" />
-                          <span>Unlink (Make Unidentified)</span>
+                          <span>Unlink</span>
                         </button>
                       </div>
                     </div>
@@ -832,7 +830,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                     </div>
                   )}
 
-                  {/* Hotspot Position adjustment */}
                   <div className="pt-2 flex items-center justify-between">
                     <button
                       type="button"
@@ -846,11 +843,15 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                     <button
                       type="button"
                       onClick={async () => {
-                        if (!window.confirm(`Delete hotspot #${selectedRef.mapNumber}?`)) return;
+                        if (confirmDeleteHotspotId !== selectedRef.id) {
+                          setConfirmDeleteHotspotId(selectedRef.id);
+                          return;
+                        }
                         setIsSubmitting(true);
                         try {
                           await deleteMapReference(selectedRef.id);
                           await onRefreshMapReferences?.();
+                          setConfirmDeleteHotspotId(null);
                           showNotification(`Deleted hotspot #${selectedRef.mapNumber}.`);
                         } catch (err: any) {
                           showNotification(err?.message || 'Failed to delete hotspot', 'error');
@@ -858,15 +859,18 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                           setIsSubmitting(false);
                         }
                       }}
-                      className="text-xs text-rose-600 hover:text-rose-800 cursor-pointer"
+                      className={`text-xs cursor-pointer ${
+                        confirmDeleteHotspotId === selectedRef.id
+                          ? 'px-2 py-0.5 rounded bg-rose-600 text-white font-semibold'
+                          : 'text-rose-600 hover:text-rose-800'
+                      }`}
                     >
-                      Delete Hotspot
+                      {confirmDeleteHotspotId === selectedRef.id ? 'Confirm Delete?' : 'Delete Hotspot'}
                     </button>
                   </div>
                 </div>
               )}
 
-              {/* Sub-mode: Link to Existing Building */}
               {selectedRef && hotspotMode === 'link_existing' && (
                 <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-200">
@@ -910,7 +914,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                 </div>
               )}
 
-              {/* Sub-mode: Create New Building & Link */}
               {selectedRef && hotspotMode === 'create_and_link' && (
                 <form onSubmit={handleCreateAndLinkBuilding} className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-200">
@@ -993,7 +996,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                 </form>
               )}
 
-              {/* Sub-mode: Add New Missing Map Hotspot */}
               {hotspotMode === 'add_new' && (
                 <form onSubmit={handleSaveNewHotspot} className="p-3 rounded-lg bg-teal-50/70 border border-teal-200 space-y-3">
                   <div className="flex items-center justify-between pb-2 border-b border-teal-200">
@@ -1013,7 +1015,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                     </button>
                   </div>
 
-                  {/* Quick Select from unconfigured legend entries */}
                   {unconfiguredLegend.length > 0 && (
                     <div>
                       <label className="block text-[11px] font-medium text-slate-600 mb-1">
@@ -1084,7 +1085,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                 </form>
               )}
 
-              {/* Unconfigured Legend Summary list */}
               {unconfiguredLegend.length > 0 && (
                 <div className="pt-2 border-t border-slate-100">
                   <div className="text-[11px] font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
@@ -1109,12 +1109,9 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
             </div>
           )}
 
-          {/* ============================================================== */}
-          {/* TAB 2: EDIT EXISTING BUILDING                                  */}
-          {/* ============================================================== */}
+          {/* TAB 2: EDIT EXISTING BUILDING */}
           {activeTab === 'edit' && (
             <div className="space-y-4">
-              {/* Building selector dropdown */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Select Building to Manage
@@ -1124,6 +1121,7 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                   onChange={(e) => {
                     setSelectedBuildingId(e.target.value);
                     setIsPlacing(false);
+                    setConfirmDeleteBuildingId(null);
                   }}
                   className="w-full p-2 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-1 focus:ring-teal-700 text-slate-800 cursor-pointer"
                 >
@@ -1135,7 +1133,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                 </select>
               </div>
 
-              {/* Marker placement action cards */}
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-800">Map Coordinates:</span>
@@ -1169,7 +1166,6 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                 </div>
               </div>
 
-              {/* Edit Building Metadata Form */}
               <form onSubmit={handleSaveBuildingDetails} className="space-y-3">
                 <h3 className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
                   Building Information
@@ -1247,10 +1243,16 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
                   <button
                     type="button"
                     onClick={handleDeleteBuilding}
-                    className="text-xs text-rose-700 hover:text-rose-900 font-medium flex items-center gap-1 cursor-pointer"
+                    className={`text-xs font-medium flex items-center gap-1 cursor-pointer ${
+                      confirmDeleteBuildingId === selectedBuilding?.id
+                        ? 'px-2 py-1 rounded bg-rose-600 text-white'
+                        : 'text-rose-700 hover:text-rose-900'
+                    }`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete</span>
+                    <span>
+                      {confirmDeleteBuildingId === selectedBuilding?.id ? 'Confirm Delete?' : 'Delete'}
+                    </span>
                   </button>
 
                   <button
@@ -1266,9 +1268,7 @@ export const AdminMapEditorView: React.FC<AdminMapEditorViewProps> = ({
             </div>
           )}
 
-          {/* ============================================================== */}
-          {/* TAB 3: ADD NEW BUILDING                                        */}
-          {/* ============================================================== */}
+          {/* TAB 3: ADD NEW BUILDING */}
           {activeTab === 'add' && (
             <form onSubmit={handleCreateNewBuilding} className="space-y-3">
               <div className="p-2.5 rounded-lg bg-teal-50 border border-teal-200 text-xs text-teal-950 space-y-1">

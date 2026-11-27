@@ -37,7 +37,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onNavigate }) =
         <button
           onClick={() => onNavigate('map')}
           className={`flex flex-col items-center justify-center min-h-[44px] min-w-[44px] transition-colors cursor-pointer ${
-            activeTab === 'map' ? 'text-teal-800 font-semibold' : 'text-slate-500 hover:text-slate-900'
+            activeTab === 'map' || activeTab === 'admin_map'
+              ? 'text-teal-800 font-semibold'
+              : 'text-slate-500 hover:text-slate-900'
           }`}
         >
           <MapPin className="w-5 h-5 mb-1" />

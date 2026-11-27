@@ -15,14 +15,16 @@ import {
 } from 'lucide-react';
 import { Building, WaterPoint, MapReference } from '../types';
 import { CampusMapCanvas } from '../components/CampusMapCanvas';
+import { AdminPasswordModal } from '../components/AdminPasswordModal';
 
 interface CampusMapViewProps {
   buildings: Building[];
   waterPoints?: WaterPoint[];
   mapReferences?: MapReference[];
   unconfiguredLegend?: Array<{ mapNumber: number; legendLabel: string; category: string }>;
+  isAdminAuthenticated?: boolean;
   onNavigateFind: (buildingId?: string, floor?: number) => void;
-  onNavigateAdminMap: (focusRefId?: string) => void;
+  onNavigateAdminMap: (focusRefId?: string, verified?: boolean) => void;
 }
 
 export const CampusMapView: React.FC<CampusMapViewProps> = ({
@@ -30,6 +32,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   waterPoints = [],
   mapReferences = [],
   unconfiguredLegend = [],
+  isAdminAuthenticated = false,
   onNavigateFind,
   onNavigateAdminMap,
 }) => {
@@ -39,12 +42,23 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   const [selectedFloor, setSelectedFloor] = useState<number>(0);
   const [showHotspots, setShowHotspots] = useState(true);
   const [showBuildingPins] = useState(true);
-  const drawerRef = useRef<HTMLDivElement>(null);
+  const [showAdminAuthModal, setShowAdminAuthModal] = useState(false);
+  const [pendingAdminRefId, setPendingAdminRefId] = useState<string | undefined>(undefined);
+  const detailsDrawerRef = useRef<HTMLDivElement>(null);
 
-  const scrollDrawerOnMobile = () => {
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+  const requestAdminAccess = (focusRefId?: string) => {
+    if (isAdminAuthenticated) {
+      onNavigateAdminMap(focusRefId, true);
+      return;
+    }
+    setPendingAdminRefId(focusRefId);
+    setShowAdminAuthModal(true);
+  };
+
+  const scrollToDetailsDrawer = () => {
+    if (typeof window !== 'undefined') {
       window.setTimeout(() => {
-        drawerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        detailsDrawerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 60);
     }
   };
@@ -110,26 +124,24 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
   const handleSelectBuilding = (building: Building) => {
     setSelectedBuilding(building);
     setSelectedFloor(0);
-    // Also find linked map reference if any
     const linkedRef = mapReferences.find((r) => r.linkedBuildingId === building.id);
     setSelectedMapReference(linkedRef || null);
-    scrollDrawerOnMobile();
+    scrollToDetailsDrawer();
   };
 
   const handleSelectMapReference = (ref: MapReference) => {
     setSelectedMapReference(ref);
     if (ref.linkedBuildingId) {
-      const b = buildings.find((b) => b.id === ref.linkedBuildingId);
+      const b = buildings.find((item) => item.id === ref.linkedBuildingId);
       if (b) {
         setSelectedBuilding(b);
         setSelectedFloor(0);
-        scrollDrawerOnMobile();
+        scrollToDetailsDrawer();
         return;
       }
     }
-    // Unidentified: clear selected building so unknown panel displays
     setSelectedBuilding(null);
-    scrollDrawerOnMobile();
+    scrollToDetailsDrawer();
   };
 
   return (
@@ -161,7 +173,6 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
             />
           </div>
 
-          {/* Hotspots toggle */}
           <button
             onClick={() => setShowHotspots(!showHotspots)}
             className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
@@ -176,8 +187,8 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
           </button>
 
           <button
-            onClick={() => onNavigateAdminMap(selectedMapReference?.id)}
-            title="Open Admin Map Editor to place markers and manage hotspots"
+            onClick={() => requestAdminAccess(selectedMapReference?.id)}
+            title="Open Admin Map Editor to place markers and manage hotspots (password required)"
             className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold whitespace-nowrap shadow-xs cursor-pointer flex items-center gap-1.5"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-teal-800" />
@@ -231,8 +242,8 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
 
         {/* Sidebar: Selected Building Panel or Search Results (4 cols) */}
         <div
-          ref={drawerRef}
-          className="lg:col-span-4 flex flex-col lg:h-[600px] space-y-4 scroll-mt-4"
+          ref={detailsDrawerRef}
+          className="lg:col-span-4 flex flex-col h-[520px] sm:h-[600px] space-y-4 scroll-mt-4"
         >
           {/* Selected Building Details Drawer */}
           {selectedBuilding ? (
@@ -421,7 +432,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
                 </div>
               </div>
 
-              {/* Action CTA: Navigate to Find Water with this building and floor */}
+              {/* Action CTA */}
               <div className="pt-4 border-t border-slate-100 space-y-2">
                 <button
                   onClick={() => onNavigateFind(selectedBuilding.id, selectedFloor)}
@@ -433,7 +444,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
 
                 {!selectedBuilding.coordinates && (
                   <button
-                    onClick={() => onNavigateAdminMap()}
+                    onClick={() => requestAdminAccess()}
                     className="w-full py-2 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium text-center transition-colors cursor-pointer"
                   >
                     Pin this building in Admin Editor &rarr;
@@ -442,10 +453,9 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
               </div>
             </div>
           ) : selectedMapReference && !selectedBuilding ? (
-            /* Unidentified Printed Map Reference Details Drawer (Step 4A) */
+            /* Unidentified Printed Map Reference Details Drawer */
             <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs flex-1 flex flex-col justify-between overflow-y-auto">
               <div className="space-y-4">
-                {/* Header with printed badge representation */}
                 <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2.5">
                     <div className="w-7 h-7 rounded-full bg-amber-500 text-slate-950 font-mono text-xs font-bold flex items-center justify-center shadow-xs shrink-0">
@@ -476,7 +486,6 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
                   </button>
                 </div>
 
-                {/* Primary Status Banner: Honest & Transparent */}
                 <div className="p-3.5 rounded-lg bg-amber-50/90 border border-amber-200 text-xs space-y-2">
                   <div className="flex items-center gap-1.5 text-amber-950 font-bold">
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
@@ -490,7 +499,6 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
                   </p>
                 </div>
 
-                {/* Physical Coordinates Info */}
                 <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1.5">
                   <h3 className="font-semibold text-slate-800 text-[11px]">Map Position</h3>
                   <div className="flex justify-between text-slate-600 font-mono text-[11px]">
@@ -504,7 +512,6 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
                   )}
                 </div>
 
-                {/* Community / Administrator note */}
                 <div className="p-3 rounded-lg bg-teal-50/70 border border-teal-200 text-xs space-y-1">
                   <span className="font-semibold text-teal-950 flex items-center gap-1.5">
                     <HelpCircle className="w-3.5 h-3.5 text-teal-700" />
@@ -516,10 +523,9 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
                 </div>
               </div>
 
-              {/* Bottom Actions */}
               <div className="pt-4 border-t border-slate-100 space-y-2">
                 <button
-                  onClick={() => onNavigateAdminMap(selectedMapReference.id)}
+                  onClick={() => requestAdminAccess(selectedMapReference.id)}
                   className="w-full py-2.5 px-4 rounded-lg bg-teal-800 hover:bg-teal-900 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
                 >
                   <span>Configure #{selectedMapReference.mapNumber} in Admin Editor</span>
@@ -535,7 +541,7 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
               </div>
             </div>
           ) : (
-            /* Searchable Building Directory List (when no building selected) */
+            /* Searchable Building Directory List */
             <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs flex-1 flex flex-col overflow-hidden">
               <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
                 <h2 className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
@@ -546,11 +552,11 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
                 </span>
               </div>
 
-              {/* Informational callout regarding coordinate verification */}
               <div className="my-3 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 text-xs flex items-start gap-2">
                 <Info className="w-4 h-4 text-teal-800 shrink-0 mt-0.5" />
                 <p className="text-[11px] leading-relaxed">
-                  Click any building to view floor plans or focus on the map. Buildings marked <em>Unpinned</em> can be given verified coordinates in the Admin Map Editor.
+                  Click any building to view floor plans or focus on the map.
+                  {unconfiguredLegend.length > 0 && ` (${unconfiguredLegend.length} guide legend numbers unplaced)`}
                 </p>
               </div>
 
@@ -594,6 +600,20 @@ export const CampusMapView: React.FC<CampusMapViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* Admin Password Protection Modal */}
+      <AdminPasswordModal
+        isOpen={showAdminAuthModal}
+        onSuccess={() => {
+          setShowAdminAuthModal(false);
+          onNavigateAdminMap(pendingAdminRefId, true);
+          setPendingAdminRefId(undefined);
+        }}
+        onCancel={() => {
+          setShowAdminAuthModal(false);
+          setPendingAdminRefId(undefined);
+        }}
+      />
     </div>
   );
 };

@@ -91,7 +91,6 @@ export const ReportProblemView: React.FC<ReportProblemViewProps> = ({
       });
     } catch (err) {
       console.error('Failed to submit report:', err);
-      // Fallback local ticket if server is in development mode
       setSubmittedTicket({
         id: `REP-${Math.floor(100000 + Math.random() * 900000)}`,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -182,7 +181,7 @@ export const ReportProblemView: React.FC<ReportProblemViewProps> = ({
           </p>
         </div>
 
-        {/* Anonymous policy pill */}
+        {/* Anonymous policy notice */}
         <div className="my-4 p-3 rounded-lg bg-slate-50 border border-slate-200/80 flex items-start gap-2.5 text-xs text-slate-600">
           <ShieldCheck className="w-4 h-4 text-teal-800 shrink-0 mt-0.5" />
           <p className="leading-relaxed">
@@ -191,7 +190,6 @@ export const ReportProblemView: React.FC<ReportProblemViewProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Step 1: Building & Floor */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -231,7 +229,6 @@ export const ReportProblemView: React.FC<ReportProblemViewProps> = ({
             </div>
           </div>
 
-          {/* Step 2: Issue Type */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-2">
               What seems to be the problem?
@@ -255,7 +252,6 @@ export const ReportProblemView: React.FC<ReportProblemViewProps> = ({
             </div>
           </div>
 
-          {/* Step 3: Location specifics / notes */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Specific Location Details or Observations (Optional)
@@ -269,10 +265,9 @@ export const ReportProblemView: React.FC<ReportProblemViewProps> = ({
             />
           </div>
 
-          {/* Urgency Selection */}
           <div className="pt-2">
             <span className="block text-xs font-semibold text-slate-700 mb-1.5">Urgency Level</span>
-            <div className="flex gap-4">
+            <div className="flex flex-wrap gap-4">
               <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                 <input
                   type="radio"
@@ -303,7 +298,6 @@ export const ReportProblemView: React.FC<ReportProblemViewProps> = ({
             </div>
           )}
 
-          {/* Submit CTA */}
           <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
             <button
               type="button"

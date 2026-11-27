@@ -20,7 +20,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ buildings, onNavigate, serve
 
   return (
     <div className="space-y-10 pb-16">
-      {/* Editorial Header - Clean, Apple Maps / Linear restraint */}
+      {/* Editorial Header */}
       <section className="pt-2 sm:pt-4">
         <div className="max-w-3xl">
           <div className="flex items-center gap-2 text-xs font-medium text-teal-800 mb-2">
@@ -37,7 +37,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ buildings, onNavigate, serve
         </div>
       </section>
 
-      {/* 3 Primary Action Cards - Core Focus */}
+      {/* 3 Primary Action Cards */}
       <section aria-label="Primary Actions">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
           {/* Action 1: Find Water */}
@@ -118,7 +118,6 @@ export const HomeView: React.FC<HomeViewProps> = ({ buildings, onNavigate, serve
             </p>
           </div>
 
-          {/* Search Bar */}
           <div className="relative w-full sm:w-72">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -131,7 +130,6 @@ export const HomeView: React.FC<HomeViewProps> = ({ buildings, onNavigate, serve
           </div>
         </div>
 
-        {/* Building List Rows */}
         <div className="divide-y divide-slate-100 mt-2">
           {filteredBuildings.length === 0 ? (
             <div className="py-8 text-center text-slate-500 text-xs">
@@ -185,7 +183,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ buildings, onNavigate, serve
         </div>
       </section>
 
-      {/* Community Operating Model - Transparency without marketing fluff */}
+      {/* Operating Principles */}
       <section aria-label="Operating Principles" className="border-t border-slate-200 pt-8">
         <h2 className="text-xs font-semibold text-slate-500 tracking-wider uppercase mb-4">
           How Empty Bottle Works

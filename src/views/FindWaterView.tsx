@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, MapPin, CheckCircle2, AlertCircle, Droplets, Filter, ArrowLeft, ThumbsUp } from 'lucide-react';
+import { Search, MapPin, CheckCircle2, AlertCircle, Droplets, ArrowLeft, ThumbsUp } from 'lucide-react';
 import { Building, WaterPoint, OperationalStatus } from '../types';
 
 export const SAMPLE_WATER_POINTS: WaterPoint[] = [
@@ -221,7 +221,6 @@ export const FindWaterView: React.FC<FindWaterViewProps> = ({
 
         {/* Floor and Filter Bar */}
         <div className="pt-3 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          {/* Floor Selector */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
             <span className="text-xs font-medium text-slate-500 shrink-0 mr-1">Floor:</span>
             <button
@@ -249,7 +248,6 @@ export const FindWaterView: React.FC<FindWaterViewProps> = ({
             ))}
           </div>
 
-          {/* Quick Filter & Search */}
           <div className="flex items-center gap-2">
             <div className="relative flex-1 sm:w-48">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
